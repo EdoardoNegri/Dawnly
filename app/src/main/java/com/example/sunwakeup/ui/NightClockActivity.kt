@@ -189,7 +189,7 @@ class NightClockActivity : LockScreenActivity() {
         }
     }
 
-    // The night's dimming layer would sit on top of the clock, so it steps aside while the clock is up.
+    // Once the clock is up, the notification that brought it up goes.
     override fun onStart() {
         super.onStart()
         WindDownService.clockMoved()

@@ -24,3 +24,21 @@
 - **Keep the light while snoozing.** Hold the sunrise at a gentle level during a snooze instead of letting it drop, so you don't fall back into deep sleep, then carry on brightening.
 - **Morning card after stopping.** Once the alarm is off, show the date, the weather and the first calendar event on the light until the phone is unlocked.
 - **Follow the real sunrise.** Optionally time the sunrise to when the sun actually rises where you are, or pick its colours from a few presets such as warm candle, overcast or clear sky.
+
+## Snooze and Stop, night through morning
+
+What each button should do at each point of the night and morning, treated as one continuous run from bedtime to getting up.
+
+| When | Snooze | Stop |
+|---|---|---|
+| **Night** (clock up, alarm still far off) | Not offered: there's nothing to postpone yet. | Ends the night: clock, night sound and Do Not Disturb go, the phone's settings come back. The morning alarm stays set, with a short "Alarm still set for 7:00" so it isn't mistaken for cancelling it. |
+| **Lead-up** (sunrise and early sound before the alarm time) | Skips the lead-up: light, sound and vibration go quiet until the alarm time, then it rings as set. Doesn't count as one of the snoozes. *(Works like this today.)* | Asks one thing: "Skip today's alarm?" Yes cancels this morning only; No goes back. Waking before the alarm and stopping it shouldn't leave you without an alarm by mistake, nor ring again after you're up. |
+| **Ringing** | Everything goes quiet for the snooze length (9 minutes in the research preset) and counts one snooze. When the limit is used up, Snooze disappears from the screen and the notification. *(Works like this today.)* See "Keep the light while snoozing" above. | Ends the morning for good: light, sound and vibration stop, the night ends too, and the next alarm is scheduled. *(Works like this today.)* With "Make turning off the alarm take some effort", the task comes first. |
+| **Snoozed** | Not offered: already snoozed. The notification shows "Snoozed until 7:09". | Ends the morning, as when ringing. This is the "I'm awake anyway" button, so it must be on the notification and the lock screen without unlocking. |
+| **Auto-stop** (nobody pressed anything) | — | Same as Stop, but with a notification left behind: "Alarm stopped by itself at 7:20", so a missed alarm is noticed. |
+
+Open points:
+- **Snooze length after the first one.** Keep it fixed, or make later snoozes shorter (9, then 5, then 3 minutes) so snoozing gets less comfortable.
+- **What brings the alarm back after a snooze.** Today sound comes back over 1 minute and vibration follows its usual delay from that point. It could instead come back exactly where it left off, at full volume, since you've already been woken once.
+- **Stop during the night by accident.** A long press, or Stop on the notification followed by a confirmation, so a half-asleep tap doesn't end the night.
+- **Undo.** For about 10 seconds after Stop, an "Undo" on the notification brings the alarm back, in case it was pressed in your sleep.

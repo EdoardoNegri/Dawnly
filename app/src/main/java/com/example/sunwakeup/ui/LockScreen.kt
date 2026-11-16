@@ -33,24 +33,26 @@ abstract class LockScreenActivity : ComponentActivity() {
          */
         fun isOnTop(page: Class<out LockScreenActivity>) = page in onTop
 
+        /** What opens [page], turning the screen on with it if [wake]; also for a full-screen notification. */
+        fun intent(context: Context, page: Class<out LockScreenActivity>, wake: Boolean): Intent =
+            Intent(context, page)
+                .addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                        Intent.FLAG_ACTIVITY_NO_USER_ACTION
+                )
+                .putExtra(EXTRA_WAKE, wake)
+
         /**
-         * Opens [page], turning the screen on with it if [wake]. A page already on top is left alone unless
+         * Opens [page], turning the screen on with it if [wake]. Android only allows this while the app is
+         * in front; from the background the page comes up through a full-screen notification instead.
+         * A page already on top is left alone unless
          * it has to wake the screen, as opening it again redraws it just as the screen changes. One not yet
          * on top is first opened behind the dark screen and woken once it is in front of the lock screen:
          * doing both at once shows the lock screen for a moment before the page.
          */
         fun open(context: Context, page: Class<out LockScreenActivity>, wake: Boolean, extras: Intent.() -> Unit = {}) {
             fun start(wakeNow: Boolean, wakeSoon: Boolean = false) = runCatching {
-                context.startActivity(
-                    Intent(context, page)
-                        .addFlags(
-                            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or
-                                Intent.FLAG_ACTIVITY_NO_USER_ACTION
-                        )
-                        .putExtra(EXTRA_WAKE, wakeNow)
-                        .putExtra(EXTRA_WAKE_SOON, wakeSoon)
-                        .apply(extras)
-                )
+                context.startActivity(intent(context, page, wakeNow).putExtra(EXTRA_WAKE_SOON, wakeSoon).apply(extras))
             }
             val screenOn = context.getSystemService(PowerManager::class.java).isInteractive
             when {

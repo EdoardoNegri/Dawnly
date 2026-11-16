@@ -57,7 +57,6 @@ import com.example.sunwakeup.data.EveningPlan
 import com.example.sunwakeup.data.NightPlan
 import com.example.sunwakeup.data.Repository
 import com.example.sunwakeup.data.SoundType
-import com.example.sunwakeup.data.WarmMethod
 import com.example.sunwakeup.formatDuration
 import com.example.sunwakeup.service.WindDownService
 import com.example.sunwakeup.system.DeviceControls
@@ -257,9 +256,6 @@ private fun EveningTab(plan: EveningPlan, onDockMoved: (Float?) -> Unit) {
             SliderRow("Brightness at the end", plan.targetBrightness, 0f..0.5f, percent(plan.targetBrightness)) { v ->
                 editEvening { it.copy(targetBrightness = v) }
             }
-            SliderRow("Extra darkening", plan.extraDim, 0f..0.8f, percent(plan.extraDim)) { v ->
-                editEvening { it.copy(extraDim = v) }
-            }
         }
     }
 
@@ -267,13 +263,10 @@ private fun EveningTab(plan: EveningPlan, onDockMoved: (Float?) -> Unit) {
         SwitchRow("Shift towards amber", plan.warmEnabled, { v -> editEvening { it.copy(warmEnabled = v) } })
         if (plan.warmEnabled) {
             SliderRow("Warmth", plan.warmth, 0f..1f, percent(plan.warmth)) { v -> editEvening { it.copy(warmth = v) } }
-            ChoiceList(WarmMethod.entries, plan.warmMethod, { it.label }) { m -> editEvening { it.copy(warmMethod = m) } }
-            if (plan.warmMethod == WarmMethod.NIGHT_LIGHT) {
-                if (!controls.hasNightLight) {
-                    Hint("This phone has no Night Light, so the screen tint is used instead.")
-                } else if (!controls.hasSecureSettings) {
-                    Hint("System Night Light needs a permission granted once from a computer. Until then the screen tint is used.")
-                }
+            if (!controls.hasNightLight) {
+                Hint("This phone has no Night Light, so the colours can't be warmed.")
+            } else if (!controls.hasSecureSettings) {
+                Hint("Warming uses the system Night Light, which needs a permission granted once from a computer.")
             }
         }
     }

@@ -25,11 +25,9 @@ import com.example.sunwakeup.data.DndMode
 import com.example.sunwakeup.data.Repository
 import com.example.sunwakeup.data.Session
 import com.example.sunwakeup.data.SoundConfig
-import com.example.sunwakeup.data.WarmMethod
 import com.example.sunwakeup.formatClock
 import com.example.sunwakeup.system.DeviceControls
 import com.example.sunwakeup.system.Scheduler
-import com.example.sunwakeup.system.ScreenFilter
 import com.example.sunwakeup.ui.LockScreenActivity
 import com.example.sunwakeup.ui.NightClockActivity
 import kotlinx.coroutines.CoroutineScope
@@ -55,6 +53,10 @@ class WindDownService : Service() {
         private const val EXTRA_SKIP_EVENING = "skipEvening"
         private const val EXTRA_PREVIEW = "preview"
         private const val NOTIFICATION_ID = 10
+        /** The short-lived full-screen notification that brings the night clock up from the background. */
+        private const val CLOCK_NOTIFICATION_ID = 11
+        /** Long enough for the phone to open the clock; it is taken away sooner once the clock is up. */
+        private const val CLOCK_NOTIFICATION_MS = 30_000L
         // How often the service looks again: only as often as something can visibly or audibly change.
         private const val EVENING_TICK_MS = 5_000L
         private const val NIGHT_TICK_MS = 30_000L
@@ -96,9 +98,10 @@ class WindDownService : Service() {
             Scheduler.cancelNightEnd(context)
         }
 
-        /** The night clock came up or went away, so the dimming layer over it changes now. */
+        /** The night clock came up or went away: once it is up, the notification that opened it goes. */
         fun clockMoved() {
-            instance?.tick()
+            val service = instance ?: return
+            if (LockScreenActivity.isOnTop(NightClockActivity::class.java)) service.cancelClockNotification()
         }
 
         fun nightStart(session: Session) = when {
@@ -113,7 +116,6 @@ class WindDownService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var loop: Job? = null
     private lateinit var controls: DeviceControls
-    private lateinit var filter: ScreenFilter
     private var wakeLock: PowerManager.WakeLock? = null
     private var finished = false
 
@@ -155,7 +157,6 @@ class WindDownService : Service() {
         super.onCreate()
         instance = this
         controls = DeviceControls(this)
-        filter = ScreenFilter(this)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
@@ -247,17 +248,11 @@ class WindDownService : Service() {
         }
 
         val warmth = if (evening.warmEnabled) evening.warmth * progress else 0f
-        val useNightLight = evening.warmMethod == WarmMethod.NIGHT_LIGHT && controls.hasSecureSettings && controls.hasNightLight
-        if (useNightLight && abs(warmth - lastNightLight) >= 0.02f) {
+        // Warmth comes from the system's Night Light, which needs a permission granted once from a computer.
+        if (controls.hasSecureSettings && controls.hasNightLight && abs(warmth - lastNightLight) >= 0.02f) {
             controls.setNightLight(warmth)
             lastNightLight = warmth
         }
-        // The clock sets its own brightness and colour, so the layer turns see-through while it is up.
-        val clockUp = LockScreenActivity.isOnTop(NightClockActivity::class.java)
-        filter.update(
-            dim = if (evening.dimEnabled && !clockUp) evening.extraDim * progress else 0f,
-            warmth = if (useNightLight || clockUp) 0f else warmth,
-        )
 
         if (evening.grayscaleEnabled) {
             val grey = progress >= evening.grayscaleAt
@@ -377,13 +372,46 @@ class WindDownService : Service() {
 
     /**
      * Puts the clock up as the lock screen: lit straight away with the clock always on, otherwise waiting
-     * behind the dark screen until it is woken. There is no pop-up to fall back on: the night only sits
-     * quietly in the notifications.
+     * behind the dark screen until it is woken.
+     *
+     * Android doesn't let an app open a page from the background, so the clock comes up through a
+     * full-screen notification, as an alarm does: the phone opens it at once while the screen is off or
+     * locked. The notification is posted afresh each time, so it opens the clock again, and is taken away
+     * as soon as the clock is up.
      */
     private fun showNightClock() {
         val alwaysOn = Repository.settings.value.night.alwaysOn
         val screenOn = getSystemService(PowerManager::class.java).isInteractive
-        LockScreenActivity.open(this, NightClockActivity::class.java, wake = alwaysOn && !screenOn)
+        val wake = alwaysOn && !screenOn
+        val clock = NightClockActivity::class.java
+        // A clock already up only needs opening again to light the screen, which it may do from the front.
+        if (LockScreenActivity.isOnTop(clock)) {
+            if (wake) LockScreenActivity.open(this, clock, wake = true)
+            return
+        }
+        val open = PendingIntent.getActivity(
+            this, 2, LockScreenActivity.intent(this, clock, wake),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = NotificationCompat.Builder(this, Notifications.CHANNEL_ALARM)
+            .setSmallIcon(R.drawable.ic_stat_sun)
+            .setContentTitle("Night clock")
+            .setContentText("Tap to show the clock")
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(open)
+            .setFullScreenIntent(open, true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(CLOCK_NOTIFICATION_MS)
+            .build()
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.cancel(CLOCK_NOTIFICATION_ID)
+        manager.notify(CLOCK_NOTIFICATION_ID, notification)
+    }
+
+    private fun cancelClockNotification() {
+        getSystemService(NotificationManager::class.java).cancel(CLOCK_NOTIFICATION_ID)
     }
 
     private fun notification(night: Boolean): Notification {
@@ -429,7 +457,7 @@ class WindDownService : Service() {
         loop?.cancel()
         loop = null
         stopSound()
-        filter.remove()
+        cancelClockNotification()
         releaseWakeLock()
         Repository.session?.let { controls.restore(it.saved) }
         Repository.session = null
@@ -442,7 +470,7 @@ class WindDownService : Service() {
     override fun onDestroy() {
         scope.cancel()
         stopSound()
-        filter.remove()
+        cancelClockNotification()
         releaseWakeLock()
         unregisterReceiver(events)
         if (instance === this) instance = null

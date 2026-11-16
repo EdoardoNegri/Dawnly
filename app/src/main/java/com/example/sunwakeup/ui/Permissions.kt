@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,7 +27,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.sunwakeup.data.AppSettings
 import com.example.sunwakeup.data.DndMode
 import com.example.sunwakeup.data.Repository
-import com.example.sunwakeup.data.WarmMethod
 import com.example.sunwakeup.service.Notifications
 import com.example.sunwakeup.system.DeviceControls
 
@@ -34,8 +34,8 @@ import com.example.sunwakeup.system.DeviceControls
 enum class Access(val title: String, val why: String, val withoutIt: String) {
     NOTIFICATIONS(
         "Notifications",
-        "Shows the alarm, and lets you stop a wind-down from the notification.",
-        "Without it Dawnly still works, just without a notification.",
+        "Shows the alarm with Snooze and Stop, and opens the sunrise and the night clock over the lock screen.",
+        "Without it the alarm still rings, but the sunrise and the night clock may not show up, nor anything to stop it with.",
     ),
     EXACT_ALARMS(
         "Alarms and reminders",
@@ -44,19 +44,14 @@ enum class Access(val title: String, val why: String, val withoutIt: String) {
     ),
     FULL_SCREEN(
         "Full-screen alarm",
-        "Opens the sunrise over the lock screen.",
-        "“Not now” turns off the sunrise light; sound and vibration still wake you.",
+        "Opens the sunrise and the night clock over the lock screen.",
+        "“Not now” turns off the sunrise light and the night clock; sound and vibration still wake you.",
     ),
     ALARM_POPUP(
         "Alarm pop-up",
-        "Lets the alarm pop up on the screen, so you can snooze or stop it without unlocking the phone. " +
+        "Lets the sunrise and the night clock open over the lock screen, and the alarm pop up to be stopped. " +
             "Turn on pop-ups (also called floating or heads-up notifications) for “Alarm screen”.",
-        "Without it the alarm still goes off, but it may not show up to be stopped while the screen is off.",
-    ),
-    OVERLAY(
-        "Display over other apps",
-        "Dims and warms the screen over every app, and shows the night clock.",
-        "“Not now” turns off the extra darkening, the screen tint and the night clock.",
+        "Without it the alarm still goes off, but the sunrise and the night clock may not show up.",
     ),
     WRITE_SETTINGS(
         "Modify system settings",
@@ -85,7 +80,6 @@ private fun Access.granted(c: DeviceControls) = when (this) {
     Access.EXACT_ALARMS -> c.canScheduleExact
     Access.FULL_SCREEN -> c.canUseFullScreen
     Access.ALARM_POPUP -> c.alarmPopsUp
-    Access.OVERLAY -> c.canDrawOverlays
     Access.WRITE_SETTINGS -> c.canWriteSettings
     Access.DND -> c.hasDndAccess
     Access.USAGE -> c.hasUsageAccess
@@ -98,19 +92,13 @@ fun AppSettings.needs(controls: DeviceControls): Set<Access> = buildSet {
     if (e.enabled) {
         add(Access.NOTIFICATIONS)
         if (e.autoStart) addAll(listOf(Access.EXACT_ALARMS, Access.BATTERY))
-        if (e.dimEnabled) {
-            add(Access.WRITE_SETTINGS)
-            if (e.extraDim > 0f) add(Access.OVERLAY)
-        }
-        // The tint is drawn over the screen; it is also the fallback when Night Light can't be used.
-        if (e.warmEnabled && !usesNightLight(controls)) add(Access.OVERLAY)
+        if (e.dimEnabled) add(Access.WRITE_SETTINGS)
         if (e.dndMode != DndMode.OFF) add(Access.DND)
         if (e.blockApps) add(Access.USAGE)
     }
     if (night.enabled) {
-        // The night runs in a service with a notification, and the clock shows over the lock screen.
-        add(Access.NOTIFICATIONS)
-        add(Access.OVERLAY)
+        // The clock comes up over the lock screen through a full-screen notification, as the alarm does.
+        addAll(listOf(Access.NOTIFICATIONS, Access.FULL_SCREEN, Access.ALARM_POPUP))
         if (night.dndMode != DndMode.OFF) add(Access.DND)
     }
     if (morning.enabled) {
@@ -119,17 +107,10 @@ fun AppSettings.needs(controls: DeviceControls): Set<Access> = buildSet {
     }
 }
 
-private fun AppSettings.usesNightLight(controls: DeviceControls) =
-    evening.warmMethod == WarmMethod.NIGHT_LIGHT && controls.hasSecureSettings && controls.hasNightLight
-
 /** These settings with everything that can't work without [access] switched off. */
 fun AppSettings.without(access: Access, controls: DeviceControls): AppSettings = when (access) {
     Access.EXACT_ALARMS -> copy(evening = evening.copy(autoStart = false), morning = morning.copy(enabled = false))
-    Access.FULL_SCREEN -> copy(morning = morning.copy(sunriseEnabled = false))
-    Access.OVERLAY -> copy(
-        evening = evening.copy(extraDim = 0f, warmEnabled = evening.warmEnabled && usesNightLight(controls)),
-        night = night.copy(enabled = false),
-    )
+    Access.FULL_SCREEN -> copy(morning = morning.copy(sunriseEnabled = false), night = night.copy(enabled = false))
     Access.WRITE_SETTINGS -> copy(evening = evening.copy(dimEnabled = false))
     Access.DND -> copy(evening = evening.copy(dndMode = DndMode.OFF), night = night.copy(dndMode = DndMode.OFF))
     Access.USAGE -> copy(evening = evening.copy(blockApps = false))
@@ -211,6 +192,20 @@ fun PermissionHost(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalPermissions provides asker, content = content)
 
     val access = asker.current ?: return
+    // Android's own one-tap dialog already says what these are; Dawnly's explanation would only be a
+    // second question before it. Once Android stops showing its notification prompt, the explanation comes
+    // back, as the answer is then given in the system settings.
+    if (access == Access.BATTERY || access == Access.NOTIFICATIONS && notificationPromptAvailable(context)) {
+        LaunchedEffect(access) {
+            asker.leftForGrant()
+            if (access == Access.NOTIFICATIONS) {
+                requestNotifications(context) { askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            } else {
+                context.openGrantScreen(access)
+            }
+        }
+        return
+    }
     AlertDialog(
         onDismissRequest = { asker.declined() },
         title = { Text("Allow “${access.title}”?") },
@@ -227,6 +222,14 @@ fun PermissionHost(content: @Composable () -> Unit) {
         },
         dismissButton = { TextButton(onClick = { asker.declined() }) { Text("Not now") } },
     )
+}
+
+/** Whether asking for notifications shows Android's prompt, rather than opening the system settings. */
+private fun notificationPromptAvailable(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < 33) return false
+    val askedBefore = context.getSharedPreferences("permissions", Context.MODE_PRIVATE).getBoolean("notifications_asked", false)
+    return !askedBefore ||
+        (context as? Activity)?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
 }
 
 /**
@@ -247,7 +250,6 @@ private fun requestNotifications(context: Context, launch: () -> Unit) {
 }
 
 // Dawnly's own Do Not Disturb switch; the public constant opens the list of every app instead.
-// (Display over other apps has a page like it too, but Android only lets system apps open that one.)
 private const val ACTION_APP_DND_ACCESS = "android.settings.NOTIFICATION_POLICY_ACCESS_DETAIL_SETTINGS"
 
 /**
@@ -268,7 +270,6 @@ private fun Context.openGrantScreen(access: Access) {
                 .putExtra(Settings.EXTRA_CHANNEL_ID, Notifications.CHANNEL_ALARM),
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
         )
-        Access.OVERLAY -> listOf(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, app))
         Access.WRITE_SETTINGS -> listOf(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, app))
         Access.DND -> listOf(Intent(ACTION_APP_DND_ACCESS, app), Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
         Access.USAGE -> listOf(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, app), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))

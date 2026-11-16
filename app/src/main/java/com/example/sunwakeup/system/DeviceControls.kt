@@ -35,7 +35,6 @@ class DeviceControls(private val context: Context) {
     }
 
     val canWriteSettings get() = Settings.System.canWrite(context)
-    val canDrawOverlays get() = Settings.canDrawOverlays(context)
     val hasDndAccess get() = notifications.isNotificationPolicyAccessGranted
     val hasSecureSettings
         get() = context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==

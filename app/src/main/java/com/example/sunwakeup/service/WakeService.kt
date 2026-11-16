@@ -237,7 +237,7 @@ class WakeService : Service() {
         } else {
             tick()
         }
-        // The night is over: the dimming overlay would otherwise sit on top of the sunrise. Only stopped now
+        // The night is over, and its sound and settings end with it. Only stopped now
         // that the first tick has opened the sunrise, so it can take over from the night clock.
         if (!preview) WindDownService.stop()
     }
@@ -399,7 +399,7 @@ class WakeService : Service() {
             }
             return
         }
-        // Works whenever the app may open screens from the background; otherwise the full-screen intent does it.
+        // Works while the app is in front; otherwise the full-screen notification posted above opens it.
         if (!screenInFront) LockScreenActivity.open(this, SunriseActivity::class.java, wake = true)
     }
 

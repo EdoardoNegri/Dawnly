@@ -59,12 +59,13 @@ data class EveningPlan(
     val dimEnabled: Boolean = true,
     /** System brightness at the end of the wind-down, 0..1. */
     val targetBrightness: Float = 0.05f,
-    /** Extra darkening drawn on top of the screen, 0..1. */
+    /** No longer used: the darkening drawn over the screen is gone. Kept so saved settings still load. */
     val extraDim: Float = 0.4f,
 
     val warmEnabled: Boolean = true,
     val warmth: Float = 0.6f,
-    val warmMethod: WarmMethod = WarmMethod.TINT,
+    /** No longer used: warmth always comes from Night Light. Kept so saved settings still load. */
+    val warmMethod: WarmMethod = WarmMethod.NIGHT_LIGHT,
 
     val grayscaleEnabled: Boolean = false,
     /** Fraction of the wind-down after which the screen turns grey. */
@@ -365,15 +366,16 @@ data class CustomVibration(val id: String, val name: String, val timings: List<L
 
 @Serializable
 data class AppSettings(
-    // A new install starts with the night and the morning alarm on, and the evening wind-down off.
+    // A new install starts with the night and the morning alarm on, and the evening wind-down off. The
+    // night clock shows only the time, and the morning follows the research-based preset.
     val evening: EveningPlan = EveningPlan(enabled = false),
-    val night: NightPlan = NightPlan(),
-    val morning: MorningPlan = MorningPlan(enabled = true),
+    val night: NightPlan = NightPlan(showDate = false, showNextAlarm = false),
+    val morning: MorningPlan = Presets.researchMorning,
     val alarmScreen: AlarmScreen = AlarmScreen(),
     /** Morning presets the user saved or imported; the built-in ones live in [Presets]. */
     val presets: List<MorningPreset> = emptyList(),
     /** The preset last picked, saved or imported. Edits to a user preset are written back into it. */
-    val activePresetId: String? = null,
+    val activePresetId: String? = Presets.research.id,
     /** Vibration patterns the user imported, besides the built-in [VibePattern]s. */
     val vibrations: List<CustomVibration> = emptyList(),
 )

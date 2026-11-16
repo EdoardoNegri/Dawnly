@@ -37,6 +37,12 @@ object Presets {
     private const val BUILT_IN = "builtin:"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true }
 
+    /** The preset a new install starts with. */
+    val research: MorningPreset get() = builtIn.first { it.id == BUILT_IN + "research" }
+
+    /** The research-based routine, switched on, with the usual alarm time and days. */
+    val researchMorning: MorningPlan get() = research.plan.withScheduleOf(MorningPlan(enabled = true))
+
     /**
      * Templates grounded in the sleep-inertia literature. A phone screen gives far less light than the
      * dawn simulators used in these studies (around 250 lux at the eye), so the light is a gentle cue
