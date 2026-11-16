@@ -322,15 +322,27 @@ enum class Gesture(val label: String) {
  */
 @Serializable
 data class AlarmScreen(
-    val snoozeGesture: Gesture = Gesture.TAP,
+    /** A double tap, as it is harder to do by accident than a tap, though easy when meant. */
+    val snoozeGesture: Gesture = Gesture.DOUBLE_TAP,
+    /** Holding a finger down, the most deliberate: stopping by accident could mean oversleeping. */
     val stopGesture: Gesture = Gesture.LONG_PRESS,
     /** Opens the phone over the light, leaving the alarm going. */
     val unlockGesture: Gesture = Gesture.SWIPE_UP,
-    /** Shows the time for a while, when it isn't shown all along. */
-    val showTimeGesture: Gesture = Gesture.DOUBLE_TAP,
+    /** Shows the time for a while, when it isn't shown all along; a plain tap, as on the night clock. */
+    val showTimeGesture: Gesture = Gesture.TAP,
     /** Show the time all along; otherwise [showTimeGesture], or one that does nothing at that moment, shows it. */
     val showClock: Boolean = false,
+    /** Which default gestures these settings were saved with: 0 is the first ones, with a tap to snooze. */
+    val gestureDefaults: Int = 0,
 ) {
+    /**
+     * Settings saved with the first gestures, with a tap to snooze, all move to today's: a tap shows the
+     * time, a double tap snoozes, a long press stops and a swipe up opens the phone. Whether the time
+     * always shows is kept.
+     */
+    fun migrated(): AlarmScreen =
+        if (gestureDefaults >= 1) this else AlarmScreen(showClock = showClock, gestureDefaults = 1)
+
     /**
      * The gestures as the screen uses them, with [snoozes] allowed or not. An action that isn't there
      * (snooze without snoozes, showing the time when it always shows) is off and frees its gesture; one
@@ -353,9 +365,10 @@ data class CustomVibration(val id: String, val name: String, val timings: List<L
 
 @Serializable
 data class AppSettings(
-    val evening: EveningPlan = EveningPlan(),
+    // A new install starts with the night and the morning alarm on, and the evening wind-down off.
+    val evening: EveningPlan = EveningPlan(enabled = false),
     val night: NightPlan = NightPlan(),
-    val morning: MorningPlan = MorningPlan(),
+    val morning: MorningPlan = MorningPlan(enabled = true),
     val alarmScreen: AlarmScreen = AlarmScreen(),
     /** Morning presets the user saved or imported; the built-in ones live in [Presets]. */
     val presets: List<MorningPreset> = emptyList(),

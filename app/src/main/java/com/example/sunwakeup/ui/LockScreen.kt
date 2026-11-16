@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import java.util.concurrent.ConcurrentHashMap
 
@@ -78,6 +79,14 @@ abstract class LockScreenActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         applyWake(intent)
         hideSystemBars()
+        // Turning the phone switches the page round at once, without the phone spinning the whole screen:
+        // the light is one even colour, and the clock turns by itself (see ScreenTurn). The phone only does
+        // this for a page that fills the screen.
+        @Suppress("DEPRECATION")
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        window.attributes = window.attributes.apply {
+            rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

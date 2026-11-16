@@ -57,11 +57,14 @@
         <!--
         The night clock and the sunrise share a task of their own: the sunrise can then open over the clock
         without the lock screen showing in between, as it would if they were separate tasks.
+        Both stay as they are when the phone is turned, rather than starting over: a new page would begin
+        dark at the default brightness and fade the light back in.
         -->
         <activity
             android:name=".ui.SunriseActivity"
             android:excludeFromRecents="true"
             android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:launchMode="singleTask"
             android:taskAffinity="com.example.sunwakeup.lockscreen"
             android:theme="@style/Theme.SunWakeup.LockScreen" />
@@ -70,6 +73,7 @@
             android:name=".ui.NightClockActivity"
             android:excludeFromRecents="true"
             android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:launchMode="singleTask"
             android:taskAffinity="com.example.sunwakeup.lockscreen"
             android:theme="@style/Theme.SunWakeup.LockScreen" />

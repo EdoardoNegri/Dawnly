@@ -337,6 +337,7 @@ private fun SunriseScreen(
                 settings, clock, battery,
                 modifier = Modifier.fillMaxSize().offset(shift.dp, (shift / 2).dp),
                 color = fading.copy(alpha = fading.alpha * (1 - t)),
+                turnWithScreen = true,
             )
         }
         // The time where the night clock has it, whichever way the phone is held.
@@ -347,6 +348,7 @@ private fun SunriseScreen(
                 color = ink.copy(alpha = ink.alpha * t),
                 showNextAlarm = false,
                 status = status,
+                turnWithScreen = true,
             )
         }
     }

@@ -497,7 +497,7 @@ private fun RoutineSections(settings: AppSettings) {
     }
 }
 
-/** Plays the whole wake-up, from the first light to the alarm, in 30 seconds. */
+/** Plays the whole wake-up, from the first light to the alarm and on, a second for each minute. */
 @Composable
 fun MorningPreviewButton() {
     val context = LocalContext.current
@@ -507,6 +507,6 @@ fun MorningPreviewButton() {
     ) {
         Icon(Icons.Filled.PlayArrow, contentDescription = null)
         Spacer(Modifier.width(8.dp))
-        Text("Preview the wake-up (30 seconds)")
+        Text("Preview the wake-up")
     }
 }

@@ -10,20 +10,26 @@ import android.os.BatteryManager
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -36,8 +42,12 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -113,7 +123,7 @@ fun itemCenter(place: ItemPlace, drawn: IntSize, screen: IntSize, pxPerDp: Float
 }
 
 /**
- * A clock for the middle of the night. It stands in for the lock screen like a wallpaper: a tap or a swipe up asks
+ * A clock for the middle of the night. It stands in for the lock screen like a wallpaper: a swipe up asks
  * for the PIN or fingerprint right over it, and once the phone is unlocked, by tap or by fingerprint,
  * it steps aside and the phone opens on whatever was there before.
  */
@@ -171,7 +181,9 @@ class NightClockActivity : LockScreenActivity() {
                 preview = preview,
                 onKeepScreenOn = { keepScreenOn(it) },
                 onBrightness = { setScreenBrightness(it) },
-                onTap = { if (preview) finish() else unlockThen(::finish) },
+                onUnlock = { if (preview) finish() else unlockThen(::finish) },
+                // The preview is left with a tap too, as it is opened from the app with the phone in hand.
+                onTap = { if (preview) finish() },
                 onNightOver = ::onNightOver,
             )
         }
@@ -272,6 +284,9 @@ val HandleRadius = 9.dp
  * the same face in a small tile. [color] replaces the night clock's own colour, [showNextAlarm] can
  * leave out the next alarm, and [status] adds a line under the time, for the alarm screen.
  *
+ * With [turnWithScreen], the face fills the whole screen, and its parts turn round by themselves when the
+ * phone is turned, while what is behind them stays still; see [ScreenTurn].
+ *
  * For the editor, [selected] outlines that part with a handle on its corner in [selectionColor], and
  * [onItemSize] reports each part's size as drawn.
  */
@@ -285,6 +300,7 @@ fun NightClockFace(
     color: Color = Color(settings.night.clockArgb).copy(alpha = settings.night.clockBrightness),
     showNextAlarm: Boolean = settings.night.showNextAlarm,
     status: String? = null,
+    turnWithScreen: Boolean = false,
     selected: ClockItem? = null,
     selectionColor: Color = Color.White,
     onItemSize: ((ClockItem, IntSize) -> Unit)? = null,
@@ -297,6 +313,8 @@ fun NightClockFace(
     val detailWeight = if (night.clockFont == ClockFont.BOLD) FontWeight.Bold else FontWeight.Normal
     val items = night.shownItems.filter { it != ClockItem.NEXT_ALARM || (showNextAlarm && nextAlarm != null) }
     val pxPerDp = LocalDensity.current.density * scale
+    val view = LocalView.current
+    val turn = if (turnWithScreen) rememberScreenTurn() else null
 
     // On its side and upright each have their own layout, told apart by the shape of the screen.
     BoxWithConstraints(modifier) {
@@ -318,15 +336,19 @@ fun NightClockFace(
                             .then(if (item == selected) Modifier.selectionFrame(selectionColor) else Modifier),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            text,
-                            color = color,
-                            fontSize = item.fontSize * size,
-                            fontFamily = family,
-                            fontWeight = if (item == ClockItem.TIME) night.clockFont.weight else detailWeight,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        if (item == ClockItem.TIME) {
+                            SteadyTime(text, color, item.fontSize * size, family, night.clockFont.weight)
+                        } else {
+                            Text(
+                                text,
+                                color = color,
+                                fontSize = item.fontSize * size,
+                                fontFamily = family,
+                                fontWeight = detailWeight,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                         if (item == ClockItem.TIME && status != null) {
                             Text(status, color = color, fontSize = 16.sp * size, fontFamily = family, maxLines = 1, softWrap = false)
                         }
@@ -335,19 +357,46 @@ fun NightClockFace(
             },
         ) { measurables, constraints ->
             val screen = IntSize(constraints.maxWidth, constraints.maxHeight)
+            if (turn != null) {
+                // The rotation as the display has it now, which comes with the new size; the state only
+                // brings a half turn here, which doesn't change the size.
+                val told = turn.rotation.intValue
+                turn.onFrame(view.display?.rotation ?: told, screen)
+            }
             // Each part takes the room it needs, even bigger than the screen, and sits centred on its place as far
             // as it fits there.
             val placeables = measurables.map { it.measure(Constraints()) }
             layout(screen.width, screen.height) {
                 placeables.forEachIndexed { i, placeable ->
                     val place = night.place(items[i], upright)
-                    val center = itemCenter(place, IntSize(placeable.width, placeable.height), screen, pxPerDp)
+                    val target = itemCenter(place, IntSize(placeable.width, placeable.height), screen, pxPerDp)
+                    val (center, angle) = turn?.place(items[i], target, place.rotation) ?: (target to place.rotation)
                     placeable.placeWithLayer(
                         (center.x - placeable.width / 2f).roundToInt(),
                         (center.y - placeable.height / 2f).roundToInt(),
-                    ) { rotationZ = place.rotation }
+                    ) { rotationZ = angle }
                 }
             }
+        }
+    }
+}
+
+/**
+ * The time, each digit in a cell as wide as the font's widest digit, so the time keeps its width and
+ * place as it ticks over: only the digits that change are redrawn, and nothing beside them moves.
+ */
+@Composable
+private fun SteadyTime(text: String, color: Color, fontSize: TextUnit, family: FontFamily, weight: FontWeight) {
+    val style = TextStyle(fontSize = fontSize, fontFamily = family, fontWeight = weight)
+    val measurer = rememberTextMeasurer()
+    val digitWidth = remember(style, measurer) {
+        ('0'..'9').maxOf { measurer.measure(it.toString(), style, maxLines = 1, softWrap = false).size.width }
+    }
+    val cell = with(LocalDensity.current) { digitWidth.toDp() }
+    Row {
+        text.forEach { char ->
+            val glyph = @Composable { Text(char.toString(), style = style, color = color, maxLines = 1, softWrap = false) }
+            if (char.isDigit()) Box(Modifier.width(cell), contentAlignment = Alignment.Center) { glyph() } else glyph()
         }
     }
 }
@@ -383,6 +432,7 @@ private fun NightClock(
     preview: Boolean,
     onKeepScreenOn: (Boolean) -> Unit,
     onBrightness: (Float) -> Unit,
+    onUnlock: () -> Unit,
     onTap: () -> Unit,
     onNightOver: () -> Unit,
 ) {
@@ -394,7 +444,17 @@ private fun NightClock(
 
     val night = settings.night
     val battery = remember(now.minute) { batteryStatus(context) }
-    val keepOn = night.alwaysOn
+    // Without the clock always on, a tap keeps it lit a little longer before the screen goes dark again;
+    // with it always on, taps do nothing, so a sleepy touch can't open the phone.
+    var taps by remember { mutableIntStateOf(0) }
+    var lit by remember { mutableStateOf(false) }
+    LaunchedEffect(taps) {
+        if (taps == 0) return@LaunchedEffect
+        lit = true
+        delay(TAP_SHOWS_TIME_MS)
+        lit = false
+    }
+    val keepOn = night.alwaysOn || lit
     val backlight = clockLight(night.clockBrightness).backlight
     SideEffect {
         onKeepScreenOn(keepOn)
@@ -403,7 +463,7 @@ private fun NightClock(
 
     val shift = burnInShift(now)
 
-    // A tap or a swipe up opens the phone, as on the alarm screen.
+    // A swipe up opens the phone, as on the alarm screen.
     NightClockFace(
         settings, now, battery,
         modifier = Modifier
@@ -417,14 +477,30 @@ private fun NightClock(
                         change.consume()
                         travelled += amount
                     },
-                    onDragEnd = { if (-travelled >= SwipeDistance.toPx()) onTap() },
+                    onDragEnd = { if (-travelled >= SwipeDistance.toPx()) onUnlock() },
                 )
             }
-            .clickable(interactionSource = null, indication = null, onClick = onTap)
+            .pointerInput(night.alwaysOn) {
+                detectTapGestures(
+                    onTap = {
+                        if (!night.alwaysOn) taps++
+                        onTap()
+                    },
+                    // Held down, a finger does nothing at all, rather than counting as a tap when lifted.
+                    onLongPress = {},
+                )
+            }
             .offset(shift.dp, (shift / 2).dp),
         color = night.clockInk(),
+        turnWithScreen = true,
     )
 }
 
-/** Nudges the text a little every minute so nothing burns into an OLED panel; across, in dp, and half that down. */
-fun burnInShift(now: LocalDateTime) = (now.minute % 5 - 2) * 6
+/** How long a tap keeps the clock lit, when it isn't always on. */
+private const val TAP_SHOWS_TIME_MS = 10_000L
+
+/**
+ * Nudges the text a little each hour, when the hour changes anyway, so nothing burns into an OLED panel;
+ * across, in dp, and half that down.
+ */
+fun burnInShift(now: LocalDateTime) = (now.hour % 5 - 2) * 6

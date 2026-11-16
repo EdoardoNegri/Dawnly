@@ -94,8 +94,9 @@ private fun MainContent(settings: AppSettings, tab: Int, onTab: (Int) -> Unit) {
     val context = LocalContext.current
     val asker = LocalPermissions.current
     val controls = remember { DeviceControls(context) }
-    // Switching a feature on asks for whatever it needs that isn't allowed yet.
-    var lastNeeds by remember { mutableStateOf<Set<Access>?>(null) }
+    // Switching a feature on asks for whatever it needs that isn't allowed yet. On the first run the
+    // features that start out on (the night and the morning alarm) count as just switched on.
+    var lastNeeds by remember { mutableStateOf(if (Repository.takeFirstRun()) emptySet<Access>() else null) }
     LaunchedEffect(settings) {
         // Waits for changes to settle, so dragging on a graph doesn't check everything at each step.
         delay(SETTLE_MS)
@@ -435,9 +436,9 @@ private fun NightTab(settings: AppSettings, clockEditor: ClockEditorState, onDoc
             plan.alwaysOn,
             { v -> editNight { it.copy(alwaysOn = v) } },
             description = if (plan.alwaysOn) {
-                "From the first time you turn the screen off, the clock is your lock screen and stays on all night. Tap it or swipe up to unlock."
+                "From the first time you turn the screen off, the clock is your lock screen and stays on all night. Swipe up to unlock; taps do nothing, so a sleepy touch can't open the phone."
             } else {
-                "From the first time you turn the screen off, the clock is your lock screen. Wake the screen to see the time, tap it or swipe up to unlock."
+                "From the first time you turn the screen off, the clock is your lock screen. Wake the screen to see the time; a tap keeps it on a little longer, and a swipe up unlocks."
             },
         )
         Text("Colour", style = MaterialTheme.typography.labelLarge)

@@ -112,9 +112,13 @@ class WakeService : Service() {
         private const val NOTIFICATION_ID = 20
         /** The alarm's notification takes turns between these, as only a new notification pops up. */
         private val ALARM_NOTIFICATION_IDS = listOf(21, 22)
-        private const val PREVIEW_SECONDS = 30
+        /**
+         * How much faster than real time a preview runs: each minute of the morning takes a second, so a
+         * longer morning makes a longer preview, and everything in it keeps its true proportions.
+         */
+        private const val PREVIEW_SPEED = 60.0
         // Sound and vibration change slowly and the sound smooths its own volume, so once a second is
-        // plenty; a preview runs about sixty times faster and looks more often.
+        // plenty; a preview runs sixty times faster and looks more often.
         private const val TICK_MS = 1_000L
         private const val PREVIEW_TICK_MS = 100L
         private const val WAKE_LOCK_MS = 3 * 60 * 60_000L
@@ -133,7 +137,7 @@ class WakeService : Service() {
         /** Whether the night clock is to open the sunrise now; only once. */
         fun takeHandOver(): Boolean = handOver.also { handOver = false }
 
-        /** [preview] runs the whole routine in about half a minute, starting now. */
+        /** [preview] runs the whole routine [PREVIEW_SPEED] times faster, starting now. */
         fun start(context: Context, alarmAt: Long, preview: Boolean) {
             context.startForegroundService(
                 intent(context, ACTION_START).putExtra(EXTRA_ALARM_AT, alarmAt).putExtra(EXTRA_PREVIEW, preview)
@@ -214,8 +218,7 @@ class WakeService : Service() {
         val plan = Repository.settings.value.morning
         val now = System.currentTimeMillis()
         _state.value = if (preview) {
-            val speed = if (plan.leadMinutes > 0) plan.leadMinutes * 60.0 / PREVIEW_SECONDS else 1.0
-            WakeState(alarmAt = now, preview = true, speed = speed).let { it.copy(alarmAt = now + it.span(plan.leadMinutes)) }
+            WakeState(alarmAt = now, preview = true, speed = PREVIEW_SPEED).let { it.copy(alarmAt = now + it.span(plan.leadMinutes)) }
         } else {
             WakeState(alarmAt = alarmAt, preview = false)
         }

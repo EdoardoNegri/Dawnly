@@ -12,6 +12,7 @@
 - **Always on only while charging.** Keep the clock on all night when the phone is plugged in, and fall back to showing it on wake when it's on battery.
 - **Dark when face down or in a pocket.** With the clock always on, keep the screen off while the proximity sensor is covered, to save battery and stop light leaking out from under a pillow.
 - **Dim further later in the night.** Lower the clock's brightness after a set time, say 1 a.m., or follow the room's light sensor so it is never too bright in a pitch-dark room.
+- **Something for a double tap and a long press on the night clock.** Right now a tap only shows the time (or does nothing with the clock always on) and a swipe up unlocks, so these two are free. Some options: a double tap shows the battery and the next alarm for a moment, or brightens the clock briefly to read it; a long press starts or stops the night sound, or skips tomorrow's alarm (with a short confirmation so it can't happen by accident). They could be picked in the settings, as on the alarm screen.
 - **Skip tomorrow's alarm from the notification.** A "Skip 7:00 alarm" button on the Night mode notification, and a Quick Settings tile to start the night or skip the alarm without opening the app.
 
 ## Morning

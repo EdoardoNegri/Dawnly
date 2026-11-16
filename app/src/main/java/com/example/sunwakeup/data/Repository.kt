@@ -30,12 +30,19 @@ object Repository {
     private val _settings = MutableStateFlow(AppSettings())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
+    /** Nothing was saved yet: the app is opened for the first time since it was installed. */
+    private var firstRun = false
+
+    /** Whether this is the app's first run, answered true only once. */
+    fun takeFirstRun(): Boolean = firstRun.also { firstRun = false }
+
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         prefs = context.getSharedPreferences("sun_wakeup", Context.MODE_PRIVATE)
+        firstRun = !prefs.contains(KEY_SETTINGS)
         _settings.value = prefs.getString(KEY_SETTINGS, null)
             ?.let { runCatching { json.decodeFromString<AppSettings>(it) }.getOrNull() }
-            ?.let { it.copy(night = it.night.migrated()) }
+            ?.let { it.copy(night = it.night.migrated(), alarmScreen = it.alarmScreen.migrated()) }
             ?: AppSettings()
         cachedSession = prefs.getString(KEY_SESSION, null)
             ?.let { runCatching { json.decodeFromString<Session>(it) }.getOrNull() }
