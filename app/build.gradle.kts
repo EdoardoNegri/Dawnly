@@ -24,10 +24,27 @@ android {
         release {
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+            }
+            // Phones only: x86 is for emulators, which run the debug build.
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             }
         }
     }
+
+    // The app has English text only: the translations the libraries bring along are left out.
+    androidResources {
+        localeFilters += "en"
+    }
+
+    // Files the libraries bring along that nothing in the app reads: Kotlin's descriptions of its own
+    // types, the coroutines' debugger probes and the libraries' version stamps.
+    packaging {
+        resources {
+            excludes += listOf("kotlin/**", "DebugProbesKt.bin", "META-INF/*.version")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

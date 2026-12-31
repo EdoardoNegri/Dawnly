@@ -1,0 +1,4 @@
+# The app's own code. Android compiles it at install time instead of after it has been used for a
+# while, so the app opens faster and a night of running it costs less.
+Lcom/example/sunwakeup/**;
+HSPLcom/example/sunwakeup/**;->**(**)**
