@@ -21,6 +21,12 @@ interface SoundPlayer {
     fun stop()
 }
 
+/**
+ * tanh, which rounds off loud peaks. Quiet samples, nearly all of them at night, take the start of its
+ * series instead: many times cheaper, and off by less than the smallest step of 16-bit sound.
+ */
+internal fun softClip(x: Float): Float = if (x < 0.15f && x > -0.15f) x - x * x * x / 3f else tanh(x)
+
 /** Squares the perceived loudness so sliders and ramps sound even. */
 private fun gainFor(volume: Float) = volume.coerceIn(0f, 1f).let { it * it }
 
@@ -89,7 +95,7 @@ class SynthPlayer(private val generator: Generator, alarm: Boolean) : SoundPlaye
         while (running) {
             for (i in chunk.indices) {
                 gain += (targetGain - gain) * smoothing
-                chunk[i] = tanh(generator.next() * gain * 1.2f)
+                chunk[i] = softClip(generator.next() * gain * 1.2f)
             }
             if (track.write(chunk, 0, chunk.size, AudioTrack.WRITE_BLOCKING) < 0) break
         }

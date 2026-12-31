@@ -2,6 +2,7 @@ package com.example.sunwakeup.audio
 
 import com.example.sunwakeup.data.SoundType
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
@@ -102,15 +103,36 @@ class Ocean : Generator {
     }
 }
 
+/**
+ * A steady sine wave. Each sample turns the last one a little further round the circle, which takes a
+ * few multiplications instead of working out a sine 44100 times a second all night.
+ */
+private class Tone(hertz: Double) {
+    private val turnCos = cos(2 * PI * hertz / SAMPLE_RATE)
+    private val turnSin = sin(2 * PI * hertz / SAMPLE_RATE)
+    private var x = 1.0
+    private var y = 0.0
+
+    fun next(): Float {
+        val nx = x * turnCos - y * turnSin
+        val ny = x * turnSin + y * turnCos
+        // Pulls the point back onto the circle, or rounding would slowly change the loudness.
+        val fix = 1.5 - 0.5 * (nx * nx + ny * ny)
+        x = nx * fix
+        y = ny * fix
+        return y.toFloat()
+    }
+}
+
 class Fan : Generator {
     private val noise = BrownNoise()
     private val air = PinkNoise()
-    private var t = 0.0
+    private val flutterTone = Tone(18.0)
+    private val humTone = Tone(100.0)
 
     override fun next(): Float {
-        t += 1.0 / SAMPLE_RATE
-        val flutter = 1f + 0.04f * sin(2 * PI * 18 * t).toFloat()
-        val hum = 0.02f * sin(2 * PI * 100 * t).toFloat()
+        val flutter = 1f + 0.04f * flutterTone.next()
+        val hum = 0.02f * humTone.next()
         return (noise.next() * 0.8f + air.next() * 0.25f) * flutter + hum
     }
 }
